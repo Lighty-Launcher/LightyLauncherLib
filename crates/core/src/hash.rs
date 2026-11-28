@@ -5,8 +5,9 @@
 
 use std::path::Path;
 use sha1::{Sha1, Digest};
-use std::io::Read;
+use std::io::{self, Read};
 use tokio::fs;
+use tokio::task;
 use thiserror::Error;
 
 /// Errors raised by the hashing helpers.
@@ -34,22 +35,13 @@ pub async fn verify_file_sha1(path: &Path, expected_sha1: &str) -> HashResult<bo
 
 /// Verifies the SHA1 hash of a file (async, streaming for large files).
 pub async fn verify_file_sha1_streaming(path: &Path, expected_sha1: &str) -> HashResult<bool> {
-    use tokio::io::AsyncReadExt;
-
-    let mut file = fs::File::open(path).await?;
-    let mut hasher = Sha1::new();
-    let mut buffer = [0u8; 8192];
-
-    loop {
-        let n = file.read(&mut buffer).await?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buffer[..n]);
-    }
-
-    let calculated_sha1 = hex::encode(hasher.finalize());
-    Ok(calculated_sha1.eq_ignore_ascii_case(expected_sha1))
+    // Hashed on the blocking pool: a read buffer held across `.await` would sit in every
+    // caller's future, and the installer joins nine of them (stack overflow on Windows).
+    let path = path.to_path_buf();
+    let expected_sha1 = expected_sha1.to_owned();
+    task::spawn_blocking(move || verify_file_sha1_sync(&path, &expected_sha1))
+        .await
+        .map_err(|error| HashError::Io(io::Error::other(error)))?
 }
 
 /// Calculates the SHA1 hash of a file (sync, blocking I/O — for non-async contexts).
