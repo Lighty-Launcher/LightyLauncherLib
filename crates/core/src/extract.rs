@@ -47,7 +47,10 @@ where
                 .ok_or_else(|| ExtractError::ZipEntryNotFound { index })?;
 
             let file_name = entry.filename().as_str()?;
-            let is_dir = entry.dir()?;
+            // Compress-Archive (Windows PowerShell 5) and .NET Framework write "\" separators, and
+            // async_zip's dir() only looks for a trailing "/": a "legal\" entry would become an empty
+            // file and every "legal\..." entry after it would fail.
+            let is_dir = file_name.ends_with('/') || file_name.ends_with('\\');
             let uncompressed_size = entry.uncompressed_size();
 
             let sanitized = sanitize_file_path(file_name);
@@ -231,4 +234,51 @@ fn normalize(path: &Path) -> PathBuf {
             }
             normalized
         })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_zip::base::write::ZipFileWriter;
+    use async_zip::{Compression, ZipEntryBuilder};
+    use std::fs::{read, remove_dir_all};
+    use std::io::Cursor;
+
+    // Laid out like the zip Compress-Archive (Windows PowerShell 5) makes: "\" separators,
+    // and a directory entry ending in "\" followed by entries inside it.
+    async fn zip_with_backslash_separators() -> Vec<u8> {
+        let mut writer = ZipFileWriter::new(Vec::new());
+        for (name, data) in [
+            ("jre\\legal\\", &b""[..]),
+            ("jre\\legal\\java.base\\LICENSE", &b"license"[..]),
+            ("jre\\bin\\java.exe", &b"binary"[..]),
+            ("jre\\release", &b"JAVA_VERSION=\"25\""[..]),
+        ] {
+            let entry = ZipEntryBuilder::new(name.to_string().into(), Compression::Stored);
+            writer.write_entry_whole(entry, data).await.expect("write test entry");
+        }
+        writer.close().await.expect("close test zip")
+    }
+
+    #[tokio::test]
+    async fn extracts_a_zip_with_backslash_separators() {
+        let out_dir = std::env::temp_dir().join(format!("lighty-zip-backslash-{}", std::process::id()));
+        let _ = remove_dir_all(&out_dir);
+        create_dir_all(&out_dir).await.expect("create output dir");
+
+        let archive = BufReader::new(Cursor::new(zip_with_backslash_separators().await));
+        #[cfg(feature = "events")]
+        let result = zip_extract(archive, &out_dir, None).await;
+        #[cfg(not(feature = "events"))]
+        let result = zip_extract(archive, &out_dir).await;
+
+        let legal_is_dir = out_dir.join("jre/legal").is_dir();
+        let license = read(out_dir.join("jre/legal/java.base/LICENSE"));
+        let java_is_file = out_dir.join("jre/bin/java.exe").is_file();
+        let _ = remove_dir_all(&out_dir);
+
+        result.expect("extraction succeeds");
+        assert!(legal_is_dir, "the \"legal\\\" entry must become a directory");
+        assert_eq!(license.expect("read extracted license"), b"license");
+        assert!(java_is_file);
+    }
 }
