@@ -14,6 +14,10 @@ Installer::install(&self, &Version, event_bus)
 │   └── [optional] User-mod resolver           (feature = "modrinth" | "curseforge")
 │       └─► lighty_modsloader::resolver::resolve  — BFS, dedup by ModKey
 │
+├── Phase 0b: prune_removed_files
+│   └── Deletes the mod-like files a previous install wrote and the
+│       manifest no longer lists (see "Removed files")
+│
 ├── Phase 1: Verification
 │   └── 9-way tokio::join! — every bucket walks its slice concurrently
 │       Each bucket returns (Vec<(url, path)>, bytes) for missing/outdated files
@@ -42,7 +46,7 @@ blanket-implemented for any `T: VersionInfo<LoaderType: LoaderKind> + WithMods`.
 | **Resource packs** | `{runtime_dir}/resourcepacks/` | mods slice (qualified path) | Strict prefix match |
 | **Shader packs** | `{runtime_dir}/shaderpacks/` | mods slice (qualified path) | Strict prefix match |
 | **Datapacks** | `{runtime_dir}/datapacks/` | mods slice (qualified path) | Strict prefix match |
-| **Config** | `{runtime_dir}/config/` (recursive) | LightyUpdater `config` field, carried in the mods slice | Strict prefix match; files the server does not list are left alone |
+| **Config** | `{runtime_dir}/config/` (recursive) | LightyUpdater `config` field, carried in the mods slice | Strict prefix match; only files a previous install wrote are ever removed |
 
 All five mod-like buckets share a single helper at
 `crates/launch/src/installer/ressources/asset_partition.rs`:
@@ -80,6 +84,29 @@ When every bucket comes back with zero tasks, the installer emits
 `LaunchEvent::IsInstalled` and short-circuits. Natives are always
 re-extracted into a fresh temp dir per launch (the JVM unpacks them
 from a clean directory each time to avoid LWJGL conflicts).
+
+## Removed files
+
+A file dropped from the manifest is deleted on the next install, in the
+five mod-like buckets only (`mods`, `resourcepacks`, `shaderpacks`,
+`datapacks`, `config`). Libraries, natives, the client JAR and assets are
+never pruned: Forge processors write libraries no manifest lists.
+
+The installer keeps a ledger, `{runtime_dir}/.lighty-installed.json`, of
+the files it downloaded under those folders. Each install deletes the
+ledger entries the current mods slice no longer lists, then rewrites the
+ledger. Consequences:
+
+- A file the player added (a mod, a resource pack, an edited config) was
+  never in the ledger and is never touched.
+- The first install after upgrading has no ledger yet: nothing is
+  deleted, and files dropped before that stay until removed by hand.
+- Comparison ignores case, so a rename that only changes case never
+  deletes the new file on Windows or macOS.
+- Entries are re-checked against the managed folders before any delete:
+  an edited ledger cannot reach `saves/` or `options.txt`.
+- Pruning never fails the install; a file that cannot be removed is
+  logged as a warning.
 
 ## Modpack pre-step (optional)
 
