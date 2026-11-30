@@ -3,7 +3,7 @@
 
 //! Game installation orchestration: libraries, natives, client JAR, assets, and mods.
 
-use super::ressources::{libraries, natives, client, assets, mods, resourcepacks, shaderpacks, datapacks, config};
+use super::ressources::{libraries, natives, client, assets, mods, resourcepacks, shaderpacks, datapacks, config, prune};
 use lighty_loaders::types::{LoaderKind, VersionInfo, version_metadata::{Mods, Version}};
 use lighty_core::{mkdir, time_it};
 use lighty_modsloader::WithMods;
@@ -55,8 +55,10 @@ where
         .await?;
         let builder: &Version = resolved.as_ref().unwrap_or(builder);
 
-        lighty_core::trace_info!("[Installer] Verifying installed files...");
         let mods_slice = builder.mods.as_deref().unwrap_or(&[]);
+        prune::prune_removed_files(self, mods_slice).await;
+
+        lighty_core::trace_info!("[Installer] Verifying installed files...");
         let (
             library_tasks,
             client_task,

@@ -67,6 +67,9 @@ sanitize-filename.workspace = true
 once_cell.workspace = true
 fastrand.workspace = true
 
+[dev-dependencies]
+tempfile = { workspace = true }
+
 # Windows API (conditional)
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
