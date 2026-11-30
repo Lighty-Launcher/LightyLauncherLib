@@ -39,18 +39,15 @@ pub(super) async fn collect<'a, V: VersionInfo>(
         let Some(url) = &entry.url else { continue };
         let Some(path_str) = &entry.path else { continue };
 
-        let target = if let Some(rest) = path_str.strip_prefix(&prefix) {
-            parent.join(rest)
-        } else if legacy_fallback && !path_str.contains('/') && !path_str.contains('\\') {
+        let Some(rest) = path_in_subdir(path_str, subdir, legacy_fallback) else { continue };
+        if !path_str.starts_with(&prefix) {
             lighty_core::trace_warn!(
                 "[Installer] Legacy unqualified path '{}' — falling back to {}/",
                 path_str,
                 subdir
             );
-            parent.join(path_str)
-        } else {
-            continue;
-        };
+        }
+        let target = parent.join(rest);
 
         if !is_path_within_base(&target, &parent) {
             lighty_core::trace_warn!(
@@ -76,6 +73,17 @@ pub(super) async fn collect<'a, V: VersionInfo>(
     }
 
     tasks
+}
+
+/// The part of a manifest `path` below `subdir`, or `None` when the entry
+/// belongs to another bucket. `legacy_fallback` maps a bare file name to
+/// `<subdir>/<name>`.
+pub(super) fn path_in_subdir<'a>(path: &'a str, subdir: &str, legacy_fallback: bool) -> Option<&'a str> {
+    match path.strip_prefix(subdir).and_then(|rest| rest.strip_prefix('/')) {
+        Some(rest) => Some(rest),
+        None if legacy_fallback && !path.contains('/') && !path.contains('\\') => Some(path),
+        None => None,
+    }
 }
 
 /// Downloads a partitioned task batch with a human-readable label

@@ -6,6 +6,7 @@
 //! datapacks, config).
 
 mod asset_partition;
+pub(crate) mod prune;
 
 pub(crate) mod libraries;
 pub(crate) mod mods;
