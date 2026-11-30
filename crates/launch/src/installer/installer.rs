@@ -56,7 +56,7 @@ where
         let builder: &Version = resolved.as_ref().unwrap_or(builder);
 
         let mods_slice = builder.mods.as_deref().unwrap_or(&[]);
-        prune::prune_removed_files(self, mods_slice).await;
+        prune::prune_removed_files(self, &builder.libraries, mods_slice).await;
 
         lighty_core::trace_info!("[Installer] Verifying installed files...");
         let (
