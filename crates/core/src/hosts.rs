@@ -5,6 +5,9 @@ use once_cell::sync::Lazy;
 use reqwest::Client;
 use thiserror::Error;
 
+const READ_TIMEOUT: Duration = Duration::from_secs(120);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// Shared HTTP client tuned for parallel asset/library downloads.
 pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
     Client::builder()
@@ -19,8 +22,10 @@ pub static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
         .tcp_keepalive(Some(Duration::from_secs(60)))
         .tcp_nodelay(true)
 
-        .timeout(Duration::from_secs(60))
-        .connect_timeout(Duration::from_secs(5))
+        // No cap on a whole request: a 200 MB jar takes minutes on a slow line. A request
+        // fails only once no byte has arrived for READ_TIMEOUT, so a dead connection still ends.
+        .read_timeout(READ_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
 
         .zstd(true)
         .gzip(true)

@@ -21,7 +21,7 @@ pub async fn collect_client_task<'a>(
     let url = client.url.as_deref()?;
     let client_path = version.game_dirs().join(format!("{}.jar", version.name()));
 
-    needs_download(&client_path, client.sha1.as_ref(), "Client JAR")
+    needs_download(&client_path, client.sha1.as_ref(), client.size, "Client JAR")
         .await
         .then(|| DownloadTask {
             url,
