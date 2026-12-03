@@ -33,7 +33,7 @@ pub async fn collect_asset_tasks<'a>(
         let outdated = match &asset.path {
             Some(custom) => {
                 let path = assets_root.join(custom);
-                needs_download(&path, Some(&asset.hash), &asset.hash)
+                needs_download(&path, Some(&asset.hash), Some(asset.size), &asset.hash)
                     .await
                     .then_some(path)
             }

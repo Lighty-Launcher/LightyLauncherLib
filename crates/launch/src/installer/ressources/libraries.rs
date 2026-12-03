@@ -32,7 +32,7 @@ pub async fn collect_library_tasks<'a>(
 
         let path = parent_path.join(path_str);
 
-        if needs_download(&path, lib.sha1.as_ref(), &lib.name).await {
+        if needs_download(&path, lib.sha1.as_ref(), lib.size, &lib.name).await {
             tasks.push(DownloadTask {
                 url,
                 dest: path,

@@ -62,7 +62,7 @@ pub(super) async fn collect<'a, V: VersionInfo>(
             lighty_core::mkdir!(dir);
         }
 
-        if needs_download(&target, entry.sha1.as_ref(), &entry.name).await {
+        if needs_download(&target, entry.sha1.as_ref(), entry.size, &entry.name).await {
             tasks.push(DownloadTask {
                 url,
                 dest: target,

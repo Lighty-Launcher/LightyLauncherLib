@@ -31,9 +31,23 @@ pub async fn is_missing_or_empty(path: &PathBuf) -> bool {
 
 /// Returns whether the file at `path` needs to be (re-)downloaded.
 ///
-/// `true` when missing, zero-byte, or the SHA1 doesn't match.
-pub async fn needs_download(path: &PathBuf, sha1: Option<&String>, name: &str) -> bool {
+/// `true` when missing, zero-byte, shorter than `size`, or the SHA1 doesn't match. A file
+/// shorter than `size` is an interrupted download: it is kept so the downloader resumes it.
+pub async fn needs_download(path: &PathBuf, sha1: Option<&String>, size: Option<u64>, name: &str) -> bool {
     if !path.exists() {
+        return true;
+    }
+
+    if let (Some(expected), Ok(meta)) = (size, fs::metadata(path).await)
+        && meta.len() > 0
+        && meta.len() < expected
+    {
+        lighty_core::trace_info!(
+            "[Installer] Resuming {} ({}/{} bytes already downloaded)",
+            name,
+            meta.len(),
+            expected
+        );
         return true;
     }
 
@@ -68,5 +82,25 @@ pub async fn needs_download(path: &PathBuf, sha1: Option<&String>, name: &str) -
         }
     } else {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_interrupted_download_is_kept_for_resuming() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let partial = folder.path().join("partial.jar");
+        fs::write(&partial, b"half").await.expect("write partial");
+        let expected_sha1 = "0000000000000000000000000000000000000000".to_string();
+
+        assert!(needs_download(&partial, Some(&expected_sha1), Some(8), "partial.jar").await);
+        assert!(partial.exists());
+
+        // At full size a wrong hash means a corrupt file: it goes.
+        assert!(needs_download(&partial, Some(&expected_sha1), Some(4), "partial.jar").await);
+        assert!(!partial.exists());
     }
 }

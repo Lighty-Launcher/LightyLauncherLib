@@ -38,7 +38,7 @@ pub async fn collect_native_tasks<'a>(
 
         let jar_path = libraries_path.join(path_str);
 
-        if needs_download(&jar_path, native.sha1.as_ref(), &native.name).await {
+        if needs_download(&jar_path, native.sha1.as_ref(), native.size, &native.name).await {
             download_tasks.push(DownloadTask {
                 url,
                 dest: jar_path.clone(),
